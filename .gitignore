@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.venv/
+venv/
+env/
+
+# FastAPI
+*.log
+
+# Database
+*.db
+
+# Environment variables
+.env
+.env.*
+
+# Uploads
+backend/storage/uploads/
+backend/storage/frames/
+backend/storage/processed/
+
+# Node
+node_modules/
+
+# React
+dist/
+build/
+
+# VS Code
+.vscode/
+
+# JetBrains
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
