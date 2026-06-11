@@ -12,6 +12,7 @@ Responsibilities:
 from fastapi import FastAPI
 
 from app.api.router import api_router
+from app.core.config import get_settings
 
 
 def create_app() -> FastAPI:
@@ -19,13 +20,16 @@ def create_app() -> FastAPI:
     Create and configure the FastAPI application.
     """
 
+    settings = get_settings()
+
     app = FastAPI(
-        title="Traffic Monitoring AI API",
-        description="Backend API for counting vehicles from uploaded road videos.",
-        version="0.1.0",
+        title=settings.APP_NAME,
+        description=settings.APP_DESCRIPTION,
+        version=settings.APP_VERSION,
+        debug=settings.DEBUG,
     )
 
-    app.include_router(api_router)
+    app.include_router(api_router, prefix=settings.API_PREFIX)
 
     return app
 

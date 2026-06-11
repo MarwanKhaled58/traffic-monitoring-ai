@@ -3,38 +3,22 @@ __pycache__/
 *.py[cod]
 *.pyo
 *.pyd
-.venv/
+
+# Virtual environment
 venv/
-env/
-
-# FastAPI
-*.log
-
-# Database
-*.db
+.venv/
 
 # Environment variables
 .env
-.env.*
 
-# Uploads
-backend/storage/uploads/
-backend/storage/frames/
-backend/storage/processed/
-
-# Node
-node_modules/
-
-# React
-dist/
-build/
-
-# VS Code
+# IDE
 .vscode/
 
-# JetBrains
-.idea/
-
-# OS
+# OS files
 .DS_Store
 Thumbs.db
+
+# Local storage folders for future video uploads/results
+uploads/
+outputs/
+storage_data/
