@@ -1,0 +1,19 @@
+"""
+Main API router.
+
+This module collects all API route modules and registers them
+with the FastAPI application.
+"""
+
+from fastapi import APIRouter
+
+from app.api.routes import health
+
+
+api_router = APIRouter()
+
+api_router.include_router(
+    health.router,
+    prefix="/health",
+    tags=["Health"],
+)
