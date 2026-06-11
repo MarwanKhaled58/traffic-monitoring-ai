@@ -3,11 +3,6 @@ Application configuration settings.
 
 This module centralizes all environment-based configuration for the
 Traffic Monitoring AI backend.
-
-Rules:
-- Do not hardcode secrets in the codebase.
-- Use environment variables for values that change between environments.
-- Keep this file focused only on configuration.
 """
 
 from functools import lru_cache
@@ -29,6 +24,12 @@ class Settings(BaseSettings):
 
     API_PREFIX: str = ""
 
+    # Database
+    DATABASE_URL: str = (
+        "postgresql+psycopg://postgres:password@localhost:5432/traffic_monitoring_ai"
+    )
+    DB_ECHO: bool = False
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -40,8 +41,6 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     """
     Return cached application settings.
-
-    lru_cache prevents re-reading the environment on every import/use.
     """
 
     return Settings()

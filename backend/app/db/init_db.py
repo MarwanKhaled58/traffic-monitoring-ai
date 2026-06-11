@@ -1,0 +1,18 @@
+"""
+Database initialization module.
+
+This module will be used later to create database tables during development.
+"""
+
+from app.db.base import Base
+from app.db.session import engine
+
+
+def init_database() -> None:
+    """
+    Initialize database tables.
+
+    This will be useful after ORM models are created.
+    """
+
+    Base.metadata.create_all(bind=engine)
