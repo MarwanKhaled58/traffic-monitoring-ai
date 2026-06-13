@@ -29,13 +29,18 @@ class Settings(BaseSettings):
         "postgresql+psycopg://postgres:password@localhost:5432/traffic_monitoring_ai"
     )
     DB_ECHO: bool = False
+    
+    # Storage
+    UPLOAD_DIR: str = "storage/uploads"
+    MAX_VIDEO_SIZE_MB: int = 500
+
 
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
         case_sensitive=True,
     )
-
+    
 
 @lru_cache
 def get_settings() -> Settings:
@@ -44,3 +49,4 @@ def get_settings() -> Settings:
     """
 
     return Settings()
+ 

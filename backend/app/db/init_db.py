@@ -8,7 +8,7 @@ from app.db.base import Base
 from app.db.session import engine
 
 # Import models so they are registered with Base.metadata.
-from app.models import MonitoringSession  # noqa: F401
+from app.models import MonitoringSession, VideoSegment  # noqa: F401
 
 
 def init_database() -> None:
