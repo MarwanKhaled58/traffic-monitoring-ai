@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     # Storage
     UPLOAD_DIR: str = "storage/uploads"
     MAX_VIDEO_SIZE_MB: int = 500
+    
+     # Storage
+    UPLOAD_DIR: str = "storage/uploads"
+    FRAMES_DIR: str = "storage/frames"
+    MAX_VIDEO_SIZE_MB: int = 500
 
 
     model_config = SettingsConfigDict(

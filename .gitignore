@@ -22,3 +22,7 @@ Thumbs.db
 uploads/
 outputs/
 storage_data/
+
+# Backend generated storage
+backend/storage/uploads/
+backend/storage/frames/

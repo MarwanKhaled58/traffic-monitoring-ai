@@ -7,7 +7,7 @@ with the FastAPI application.
 
 from fastapi import APIRouter
 
-from app.api.routes import health, sessions, video_segments
+from app.api.routes import health, sessions, video_segments, frames
 
 
 
@@ -27,4 +27,9 @@ api_router.include_router(
     video_segments.router,
     prefix="/sessions",
     tags=["Video Segments"],
+)
+api_router.include_router(
+    frames.router,
+    prefix="/sessions",
+    tags=["Frames"],
 )
