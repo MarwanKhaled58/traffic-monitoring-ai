@@ -17,6 +17,7 @@ Models are imported here so SQLAlchemy can register them with Base.metadata.
 
 from app.models.session import MonitoringSession
 from app.models.video_segment import VideoSegment
+from app.models.counting_line import CountingLine
 
 
-__all__ = ["MonitoringSession", "VideoSegment"]
+__all__ = ["MonitoringSession", "VideoSegment", "CountingLine"]
