@@ -7,7 +7,7 @@ with the FastAPI application.
 
 from fastapi import APIRouter
 
-from app.api.routes import health, sessions, video_segments, frames, counting_lines
+from app.api.routes import health, sessions, video_segments, frames, counting_lines, jobs
 
 
 
@@ -37,4 +37,9 @@ api_router.include_router(
     counting_lines.router,
     prefix="/sessions",
     tags=["Counting Lines"],
+)
+api_router.include_router(
+    jobs.router,
+    prefix="/jobs",
+    tags=["Jobs"],
 )

@@ -8,6 +8,7 @@ import uuid
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
+from app.schemas.processing_job import ProcessingJobRead
 
 
 class VideoSegmentRead(BaseModel):
@@ -30,3 +31,16 @@ class VideoSegmentRead(BaseModel):
     uploaded_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+class VideoSegmentUploadResponse(BaseModel):
+    """
+    Response returned after uploading a video segment.
+
+    It includes:
+    - saved video segment metadata
+    - created processing job metadata
+    """
+
+    video_segment: VideoSegmentRead
+    processing_job: ProcessingJobRead
+    
+    
