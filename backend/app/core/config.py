@@ -53,6 +53,14 @@ class Settings(BaseSettings):
     AI_IOU: float = 0.7
     AI_OUTPUT_DIR: str = "storage/ai_outputs"
     
+    # CORS
+    BACKEND_CORS_ORIGINS: list[str] = [
+        "http://localhost:3000",
+        "http://127.0.0.1:3000",
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ]
+    
 
 @lru_cache
 def get_settings() -> Settings:
