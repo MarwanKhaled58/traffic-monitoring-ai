@@ -22,6 +22,7 @@ from app.db.session import SessionLocal
 from app.models.counting_line import CountingLine
 from app.models.processing_job import ProcessingJob
 from app.models.video_segment import VideoSegment
+from app.services.result_service import store_segment_ai_results
 
 
 def process_segment_job(job_id: uuid.UUID) -> None:
@@ -99,6 +100,17 @@ def process_segment_job(job_id: uuid.UUID) -> None:
             processing_job.error_message = str(error)
             processing_job.completed_at = datetime.now(timezone.utc)
             db.commit()
+        ai_result = process_video_segment_with_ai(
+            video_path=video_segment.file_path,
+            counting_line=counting_line,
+        )
+
+        store_segment_ai_results(
+            db=db,
+            processing_job=processing_job,
+            video_segment=video_segment,
+            ai_result=ai_result,
+        )
 
     finally:
         db.close()

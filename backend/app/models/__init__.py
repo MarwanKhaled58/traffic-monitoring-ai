@@ -19,7 +19,10 @@ from app.models.session import MonitoringSession
 from app.models.video_segment import VideoSegment
 from app.models.counting_line import CountingLine
 from app.models.processing_job import ProcessingJob
+from app.models.vehicle_event import VehicleEvent
+from app.models.count_summary import CountSummary
 
 
 
-__all__ = ["MonitoringSession", "VideoSegment", "CountingLine" , "ProcessingJob"]
+
+__all__ = ["MonitoringSession", "VideoSegment", "CountingLine" , "ProcessingJob" , "VehicleEvent" , "CountSummary" ]
