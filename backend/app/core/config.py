@@ -46,6 +46,13 @@ class Settings(BaseSettings):
         case_sensitive=True,
     )
     
+     # AI processing
+    AI_MODEL_PATH: str = "yolo26n.pt"
+    AI_TRACKER_CONFIG: str = "bytetrack.yaml"
+    AI_CONFIDENCE: float = 0.25
+    AI_IOU: float = 0.7
+    AI_OUTPUT_DIR: str = "storage/ai_outputs"
+    
 
 @lru_cache
 def get_settings() -> Settings:

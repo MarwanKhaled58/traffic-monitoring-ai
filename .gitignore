@@ -26,3 +26,6 @@ storage_data/
 # Backend generated storage
 backend/storage/uploads/
 backend/storage/frames/
+
+# Backend AI outputs
+backend/storage/ai_outputs/
