@@ -6,7 +6,16 @@ These endpoints receive video segments for a monitoring session.
 
 import uuid
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status, BackgroundTasks
+from fastapi import (
+    APIRouter,
+    BackgroundTasks,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    UploadFile,
+    status,
+)
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
@@ -18,7 +27,6 @@ from app.services.video_segment_service import (
     VideoSegmentValidationError,
     upload_video_segment,
 )
-
 
 router = APIRouter()
 
@@ -39,13 +47,10 @@ def upload_segment(
 ) -> VideoSegmentUploadResponse:
     """
     Upload one video segment for a monitoring session.
-
-    The frontend should call this endpoint automatically after each
-    15-minute recording segment ends.
     """
 
     try:
-        return upload_video_segment(
+        video_segment = upload_video_segment(
             db=db,
             session_id=session_id,
             segment_index=segment_index,
@@ -54,11 +59,6 @@ def upload_segment(
             file=file,
         )
 
-    except VideoSegmentValidationError as error:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(error),
-        )
         processing_job = create_segment_processing_job(
             db=db,
             session_id=session_id,
@@ -75,7 +75,17 @@ def upload_segment(
             processing_job=processing_job,
         )
 
-    except SQLAlchemyError:
+    except VideoSegmentValidationError as error:
+        print(f"VIDEO SEGMENT VALIDATION ERROR: {error}")
+
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(error),
+        )
+
+    except SQLAlchemyError as error:
+        print(f"SQL ERROR: {error}")
+
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to upload video segment.",

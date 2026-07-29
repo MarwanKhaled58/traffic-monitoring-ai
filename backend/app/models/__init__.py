@@ -6,7 +6,7 @@ Models are imported here so SQLAlchemy can register them with Base.metadata.
 
 from app.models.session import MonitoringSession
 
-
+from app.models.vehicle_track import VehicleTrack
 __all__ = ["MonitoringSession"]
 
 """

@@ -3,10 +3,6 @@ Vehicle counting AI processor.
 
 This module uses YOLO + ByteTrack tracking to count vehicles crossing
 a user-defined counting line.
-
-Important:
-- This does not store every frame detection.
-- It only returns counted crossing events and summary counts.
 """
 
 from collections import defaultdict
@@ -30,10 +26,6 @@ TARGET_CLASS_NAMES = {
 
 
 def _get_target_class_ids(model: YOLO) -> list[int]:
-    """
-    Get YOLO class IDs for target vehicle classes.
-    """
-
     names = model.names
 
     return [
@@ -47,13 +39,6 @@ def process_video_segment_with_ai(
     video_path: str,
     counting_line: CountingLine,
 ) -> dict[str, Any]:
-    """
-    Process one video segment and count vehicles crossing the line.
-
-    Returns:
-        dict: Segment processing result containing events and summary counts.
-    """
-
     settings = get_settings()
 
     video_file = Path(video_path)
@@ -62,22 +47,72 @@ def process_video_segment_with_ai(
         raise FileNotFoundError(f"Video file not found: {video_path}")
 
     model = YOLO(settings.AI_MODEL_PATH)
-
     target_class_ids = _get_target_class_ids(model)
-
-    line_start = Point(
-        x=float(counting_line.x1),
-        y=float(counting_line.y1),
-    )
-    line_end = Point(
-        x=float(counting_line.x2),
-        y=float(counting_line.y2),
-    )
 
     video_capture = cv2.VideoCapture(str(video_file))
 
     if not video_capture.isOpened():
         raise RuntimeError("Could not open video file for AI processing.")
+
+    actual_frame_width = int(
+        video_capture.get(cv2.CAP_PROP_FRAME_WIDTH)
+    )
+    actual_frame_height = int(
+        video_capture.get(cv2.CAP_PROP_FRAME_HEIGHT)
+    )
+
+    if actual_frame_width <= 0 or actual_frame_height <= 0:
+        video_capture.release()
+
+        raise RuntimeError(
+            "Could not determine the actual video frame dimensions."
+        )
+
+    if counting_line.frame_width <= 0 or counting_line.frame_height <= 0:
+        video_capture.release()
+
+        raise RuntimeError(
+            "Stored counting-line frame dimensions are invalid."
+        )
+
+    scale_x = actual_frame_width / counting_line.frame_width
+    scale_y = actual_frame_height / counting_line.frame_height
+
+    line_start = Point(
+        x=float(counting_line.x1) * scale_x,
+        y=float(counting_line.y1) * scale_y,
+    )
+
+    line_end = Point(
+        x=float(counting_line.x2) * scale_x,
+        y=float(counting_line.y2) * scale_y,
+    )
+
+    print(
+        "COUNTING LINE NORMALIZATION:",
+        {
+            "source_frame": (
+                counting_line.frame_width,
+                counting_line.frame_height,
+            ),
+            "actual_video_frame": (
+                actual_frame_width,
+                actual_frame_height,
+            ),
+            "original_line": (
+                counting_line.x1,
+                counting_line.y1,
+                counting_line.x2,
+                counting_line.y2,
+            ),
+            "normalized_line": (
+                line_start.x,
+                line_start.y,
+                line_end.x,
+                line_end.y,
+            ),
+        },
+    )
 
     fps = video_capture.get(cv2.CAP_PROP_FPS)
 
@@ -115,6 +150,18 @@ def process_video_segment_with_ai(
 
             boxes = results[0].boxes
 
+            if boxes is not None and len(boxes) > 0:
+                detected_class_ids = boxes.cls.int().cpu().tolist()
+
+                detected_names = [
+                    model.names.get(class_id, str(class_id))
+                    for class_id in detected_class_ids
+                ]
+
+                print(
+                    f"FRAME {frame_index}: detected={detected_names}"
+                )
+
             if boxes is None or boxes.id is None:
                 frame_index += 1
                 continue
@@ -123,7 +170,11 @@ def process_video_segment_with_ai(
             class_ids = boxes.cls.int().cpu().tolist()
             xyxy_boxes = boxes.xyxy.cpu().tolist()
 
-            for track_id, class_id, xyxy in zip(track_ids, class_ids, xyxy_boxes):
+            for track_id, class_id, xyxy in zip(
+                track_ids,
+                class_ids,
+                xyxy_boxes,
+            ):
                 x1, y1, x2, y2 = xyxy
 
                 current_center = Point(
@@ -133,32 +184,84 @@ def process_video_segment_with_ai(
 
                 previous_center = previous_centers.get(track_id)
 
-                class_name = model.names.get(class_id, str(class_id))
+                class_name = model.names.get(
+                    class_id,
+                    str(class_id),
+                )
 
-                if (
-                    previous_center is not None
-                    and track_id not in counted_track_ids
-                    and crossed_counting_line(
+                print(
+                    "TRACK:",
+                    {
+                        "frame": frame_index,
+                        "track_id": track_id,
+                        "class": class_name,
+                        "center": (
+                            current_center.x,
+                            current_center.y,
+                        ),
+                        "previous_center": (
+                            None
+                            if previous_center is None
+                            else (
+                                previous_center.x,
+                                previous_center.y,
+                            )
+                        ),
+                        "line_start": (
+                            line_start.x,
+                            line_start.y,
+                        ),
+                        "line_end": (
+                            line_end.x,
+                            line_end.y,
+                        ),
+                        "direction": counting_line.direction,
+                    },
+                )
+
+                did_cross = False
+
+                if previous_center is not None:
+                    did_cross = crossed_counting_line(
                         previous_point=previous_center,
                         current_point=current_center,
                         line_start=line_start,
                         line_end=line_end,
                         direction=counting_line.direction,
                     )
+
+                    print(
+                        "CROSSING CHECK:",
+                        {
+                            "frame": frame_index,
+                            "track_id": track_id,
+                            "crossed": did_cross,
+                        },
+                    )
+
+                if (
+                    previous_center is not None
+                    and track_id not in counted_track_ids
+                    and did_cross
                 ):
                     local_timestamp_seconds = frame_index / fps
 
                     counted_track_ids.add(track_id)
                     counts_by_class[class_name] += 1
 
-                    counted_events.append(
-                        {
-                            "track_id": track_id,
-                            "vehicle_class": class_name,
-                            "local_timestamp_seconds": local_timestamp_seconds,
-                            "frame_index": frame_index,
-                            "direction": counting_line.direction,
-                        }
+                    counted_event = {
+                        "track_id": track_id,
+                        "vehicle_class": class_name,
+                        "local_timestamp_seconds": local_timestamp_seconds,
+                        "frame_index": frame_index,
+                        "direction": counting_line.direction,
+                    }
+
+                    counted_events.append(counted_event)
+
+                    print(
+                        "VEHICLE COUNTED:",
+                        counted_event,
                     )
 
                 previous_centers[track_id] = current_center
@@ -168,8 +271,18 @@ def process_video_segment_with_ai(
     finally:
         video_capture.release()
 
-    return {
+    result = {
         "total_count": sum(counts_by_class.values()),
         "counts_by_class": dict(counts_by_class),
         "events": counted_events,
     }
+
+    print(
+        "SEGMENT AI RESULT:",
+        {
+            "video_path": video_path,
+            **result,
+        },
+    )
+
+    return result

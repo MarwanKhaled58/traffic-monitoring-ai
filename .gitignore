@@ -29,3 +29,27 @@ backend/storage/frames/
 
 # Backend AI outputs
 backend/storage/ai_outputs/
+# Python environments and cache
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Local databases
+*.db
+
+# Environment secrets
+.env
+backend/.env
+frontend/.env
+
+# AI model weights
+*.pt
+
+# Frontend generated folders
+node_modules/
+dist/
+
+# IDE files
+.vscode/
+.idea/
