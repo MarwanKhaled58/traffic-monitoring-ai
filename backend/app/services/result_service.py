@@ -15,6 +15,7 @@ from app.models.session import MonitoringSession
 from app.models.vehicle_event import VehicleEvent
 from app.models.video_segment import VideoSegment
 from app.models.processing_job import ProcessingJob
+from app.models.vehicle_track import VehicleTrack
 
 
 class ResultsValidationError(Exception):
@@ -147,34 +148,41 @@ def get_session_results(
     session_id: uuid.UUID,
 ) -> dict[str, Any]:
     """
-    Get aggregated results for a session.
+    Return aggregated moving-vehicle counts from stored AI tracks.
+
+    Parked vehicles are excluded because the traffic count represents
+    vehicles that moved through the monitored scene.
     """
 
-    monitoring_session = db.get(MonitoringSession, session_id)
+    monitoring_session = db.get(
+        MonitoringSession,
+        session_id,
+    )
 
     if monitoring_session is None:
         raise ResultsValidationError("Session not found.")
 
-    summaries = db.execute(
-        select(CountSummary).where(
-            CountSummary.session_id == session_id,
+    count_rows = db.execute(
+        select(
+            VehicleTrack.vehicle_class,
+            func.count(VehicleTrack.id),
         )
-    ).scalars().all()
+        .where(
+            VehicleTrack.session_id == session_id,
+            VehicleTrack.motion_status == "moving",
+            VehicleTrack.is_duplicate.is_(False),
+        )
+        .group_by(VehicleTrack.vehicle_class)
+    ).all()
 
     counts_by_class = {
-        summary.vehicle_class: summary.count
-        for summary in summaries
+        str(vehicle_class): int(vehicle_count)
+        for vehicle_class, vehicle_count in count_rows
     }
-
-    events = db.execute(
-        select(VehicleEvent)
-        .where(VehicleEvent.session_id == session_id)
-        .order_by(VehicleEvent.global_timestamp_seconds.asc())
-    ).scalars().all()
 
     return {
         "session_id": session_id,
         "total_count": sum(counts_by_class.values()),
         "counts_by_class": counts_by_class,
-        "events": events,
+        "events": [],
     }
