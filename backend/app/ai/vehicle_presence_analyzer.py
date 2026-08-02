@@ -45,6 +45,13 @@ PARKED_CENTER_DISTANCE_THRESHOLD = 30.0
 MAX_TRACK_GAP_FRAMES = 30
 MAX_TRACK_OVERLAP_FRAMES = 5
 
+MOVING_FRAGMENT_ENDPOINT_DISTANCE_THRESHOLD = 35.0
+MOVING_OVERLAP_ENDPOINT_DISTANCE_THRESHOLD = 22.0
+MOVING_FRAGMENT_IOU_THRESHOLD = 0.45
+MOVING_OVERLAP_IOU_THRESHOLD = 0.55
+MAX_OVERLAPPING_FRAGMENT_LENGTH_RATIO = 0.30
+MIN_OVERLAPPING_FRAGMENT_RATIO = 0.50
+
 
 @dataclass
 class Point:
@@ -531,6 +538,413 @@ def _deduplicate_same_segment_parked_tracks(
 
     return moving_tracks + unique_parked_tracks
 
+def _track_endpoint_distance(
+    first_track: dict[str, Any],
+    second_track: dict[str, Any],
+) -> float:
+    first_points = (
+        (
+            float(first_track["first_center_x"]),
+            float(first_track["first_center_y"]),
+        ),
+        (
+            float(first_track["last_center_x"]),
+            float(first_track["last_center_y"]),
+        ),
+    )
+
+    second_points = (
+        (
+            float(second_track["first_center_x"]),
+            float(second_track["first_center_y"]),
+        ),
+        (
+            float(second_track["last_center_x"]),
+            float(second_track["last_center_y"]),
+        ),
+    )
+
+    return min(
+        hypot(
+            first_x - second_x,
+            first_y - second_y,
+        )
+        for first_x, first_y in first_points
+        for second_x, second_y in second_points
+    )
+
+
+def _same_moving_vehicle_fragment(
+    first_track: dict[str, Any],
+    second_track: dict[str, Any],
+) -> bool:
+    if first_track["motion_status"] != "moving":
+        return False
+
+    if second_track["motion_status"] != "moving":
+        return False
+
+    if (
+        str(first_track["vehicle_class"])
+        != str(second_track["vehicle_class"])
+    ):
+        return False
+
+    if int(first_track["first_frame"]) <= int(
+        second_track["first_frame"]
+    ):
+        earlier_track = first_track
+        later_track = second_track
+    else:
+        earlier_track = second_track
+        later_track = first_track
+
+    gap_frames = (
+        int(later_track["first_frame"])
+        - int(earlier_track["last_frame"])
+    )
+
+    endpoint_distance = _track_endpoint_distance(
+        earlier_track,
+        later_track,
+    )
+
+    iou = _bbox_iou(
+        _bbox_from_track(earlier_track),
+        _bbox_from_track(later_track),
+    )
+
+    if gap_frames >= -MAX_TRACK_OVERLAP_FRAMES:
+        return (
+            gap_frames <= MAX_TRACK_GAP_FRAMES
+            and (
+                endpoint_distance
+                <= MOVING_FRAGMENT_ENDPOINT_DISTANCE_THRESHOLD
+                or iou >= MOVING_FRAGMENT_IOU_THRESHOLD
+            )
+        )
+
+    overlap_start = max(
+        int(first_track["first_frame"]),
+        int(second_track["first_frame"]),
+    )
+
+    overlap_end = min(
+        int(first_track["last_frame"]),
+        int(second_track["last_frame"]),
+    )
+
+    overlap_frames = max(
+        0,
+        overlap_end - overlap_start + 1,
+    )
+
+    first_length = max(
+        1,
+        int(first_track["tracked_frames_count"]),
+    )
+
+    second_length = max(
+        1,
+        int(second_track["tracked_frames_count"]),
+    )
+
+    shorter_length = min(
+        first_length,
+        second_length,
+    )
+
+    longer_length = max(
+        first_length,
+        second_length,
+    )
+
+    short_fragment_limit = max(
+        15,
+        int(
+            longer_length
+            * MAX_OVERLAPPING_FRAGMENT_LENGTH_RATIO
+        ),
+    )
+
+    overlap_ratio = (
+        overlap_frames / shorter_length
+    )
+
+    return (
+        shorter_length <= short_fragment_limit
+        and overlap_ratio
+        >= MIN_OVERLAPPING_FRAGMENT_RATIO
+        and (
+            endpoint_distance
+            <= MOVING_OVERLAP_ENDPOINT_DISTANCE_THRESHOLD
+            or iou >= MOVING_OVERLAP_IOU_THRESHOLD
+        )
+    )
+
+
+def _merge_moving_track_fragments(
+    first_track: dict[str, Any],
+    second_track: dict[str, Any],
+) -> dict[str, Any]:
+    earliest_track = min(
+        (first_track, second_track),
+        key=lambda track: int(track["first_frame"]),
+    )
+
+    latest_track = max(
+        (first_track, second_track),
+        key=lambda track: int(track["last_frame"]),
+    )
+
+    first_frame = min(
+        int(first_track["first_frame"]),
+        int(second_track["first_frame"]),
+    )
+
+    last_frame = max(
+        int(first_track["last_frame"]),
+        int(second_track["last_frame"]),
+    )
+
+    first_timestamp = min(
+        float(first_track["first_timestamp_seconds"]),
+        float(second_track["first_timestamp_seconds"]),
+    )
+
+    last_timestamp = max(
+        float(first_track["last_timestamp_seconds"]),
+        float(second_track["last_timestamp_seconds"]),
+    )
+
+    first_center_x = float(
+        earliest_track["first_center_x"]
+    )
+
+    first_center_y = float(
+        earliest_track["first_center_y"]
+    )
+
+    last_center_x = float(
+        latest_track["last_center_x"]
+    )
+
+    last_center_y = float(
+        latest_track["last_center_y"]
+    )
+
+    displacement = hypot(
+        last_center_x - first_center_x,
+        last_center_y - first_center_y,
+    )
+
+    duration_seconds = max(
+        0.0,
+        last_timestamp - first_timestamp,
+    )
+
+    average_speed = (
+        displacement / duration_seconds
+        if duration_seconds > 0
+        else 0.0
+    )
+
+    motion_status = (
+        "moving"
+        if (
+            displacement
+            >= MIN_MOVING_DISPLACEMENT_PIXELS
+            and average_speed
+            >= MIN_MOVING_AVERAGE_SPEED_PIXELS_PER_SECOND
+        )
+        else "parked"
+    )
+
+    first_interval_end = int(
+        first_track["last_frame"]
+    )
+
+    second_interval_start = int(
+        second_track["first_frame"]
+    )
+
+    intervals_overlap = (
+        second_interval_start <= first_interval_end
+        if int(first_track["first_frame"])
+        <= int(second_track["first_frame"])
+        else int(first_track["first_frame"])
+        <= int(second_track["last_frame"])
+    )
+
+    if intervals_overlap:
+        total_distance = max(
+            float(first_track["total_distance_pixels"]),
+            float(second_track["total_distance_pixels"]),
+        )
+    else:
+        total_distance = (
+            float(first_track["total_distance_pixels"])
+            + float(second_track["total_distance_pixels"])
+        )
+
+    merged_source_track_ids = list(
+        dict.fromkeys(
+            [
+                *first_track.get(
+                    "merged_source_track_ids",
+                    [
+                        int(
+                            first_track[
+                                "source_track_id"
+                            ]
+                        )
+                    ],
+                ),
+                *second_track.get(
+                    "merged_source_track_ids",
+                    [
+                        int(
+                            second_track[
+                                "source_track_id"
+                            ]
+                        )
+                    ],
+                ),
+            ]
+        )
+    )
+
+    merged_track = dict(
+        max(
+            (first_track, second_track),
+            key=lambda track: int(
+                track["tracked_frames_count"]
+            ),
+        )
+    )
+
+    merged_track.update(
+        {
+            "source_track_id": int(
+                earliest_track["source_track_id"]
+            ),
+            "vehicle_class":
+                _select_merged_vehicle_class(
+                    first_track,
+                    second_track,
+                ),
+            "motion_status": motion_status,
+            "first_frame": first_frame,
+            "last_frame": last_frame,
+            "tracked_frames_count": min(
+                last_frame - first_frame + 1,
+                int(
+                    first_track[
+                        "tracked_frames_count"
+                    ]
+                )
+                + int(
+                    second_track[
+                        "tracked_frames_count"
+                    ]
+                ),
+            ),
+            "first_timestamp_seconds": first_timestamp,
+            "last_timestamp_seconds": last_timestamp,
+            "first_center_x": first_center_x,
+            "first_center_y": first_center_y,
+            "last_center_x": last_center_x,
+            "last_center_y": last_center_y,
+            "total_distance_pixels": total_distance,
+            "displacement_pixels": displacement,
+            "average_speed_pixels_per_second":
+                average_speed,
+            "bbox_x1": float(
+                latest_track["bbox_x1"]
+            ),
+            "bbox_y1": float(
+                latest_track["bbox_y1"]
+            ),
+            "bbox_x2": float(
+                latest_track["bbox_x2"]
+            ),
+            "bbox_y2": float(
+                latest_track["bbox_y2"]
+            ),
+            "merged_source_track_ids":
+                merged_source_track_ids,
+        }
+    )
+
+    return merged_track
+
+
+def _deduplicate_same_segment_moving_tracks(
+    tracks: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    parked_tracks = [
+        track
+        for track in tracks
+        if track["motion_status"] == "parked"
+    ]
+
+    moving_tracks = sorted(
+        [
+            track
+            for track in tracks
+            if track["motion_status"] == "moving"
+        ],
+        key=lambda track: int(track["first_frame"]),
+    )
+
+    unique_moving_tracks: list[dict[str, Any]] = []
+
+    for candidate_track in moving_tracks:
+        duplicate_index: int | None = None
+
+        for index, existing_track in enumerate(
+            unique_moving_tracks
+        ):
+            if _same_moving_vehicle_fragment(
+                existing_track,
+                candidate_track,
+            ):
+                duplicate_index = index
+                break
+
+        if duplicate_index is None:
+            unique_moving_tracks.append(
+                dict(candidate_track)
+            )
+            continue
+
+        unique_moving_tracks[duplicate_index] = (
+            _merge_moving_track_fragments(
+                unique_moving_tracks[
+                    duplicate_index
+                ],
+                candidate_track,
+            )
+        )
+
+    return unique_moving_tracks + parked_tracks
+
+
+def _deduplicate_same_segment_tracks(
+    tracks: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    parked_deduplicated_tracks = (
+        _deduplicate_same_segment_parked_tracks(
+            tracks
+        )
+    )
+
+    return _deduplicate_same_segment_moving_tracks(
+        parked_deduplicated_tracks
+    )
+
+
+
 
 def analyze_vehicle_presence(
     video_path: str,
@@ -716,7 +1130,7 @@ def analyze_vehicle_presence(
     )
 
     track_results = (
-        _deduplicate_same_segment_parked_tracks(
+        _deduplicate_same_segment_tracks(
             raw_track_results
         )
     )

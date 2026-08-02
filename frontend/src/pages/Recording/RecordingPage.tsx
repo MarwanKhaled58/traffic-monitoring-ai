@@ -3,8 +3,10 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { APP_CONFIG } from "../../config/appConfig";
 import CountingLinePanel from "../../features/counting-line/CountingLinePanel";
+import LiveDetectionOverlay from "../../features/live-detection/LiveDetectionOverlay";
 import { useCamera } from "../../hooks/useCamera";
 import { useMediaRecorder } from "../../hooks/useMediaRecorder";
+import { useLiveVehicleDetection } from "../../hooks/useLiveVehicleDetection";
 import { sessionService } from "../../services/api/sessionService";
 import type { RecordingStatus, UploadStatus } from "../../types/session";
 
@@ -55,6 +57,20 @@ export default function RecordingPage() {
   const [countingLineSaved, setCountingLineSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isFinishingSegment, setIsFinishingSegment] = useState(false);
+
+  const liveDetectionEnabled =
+    isCameraReady &&
+    recordingStatus === "recording";
+
+  const {
+    detectionResult: liveDetectionResult,
+    status: liveDetectionStatus,
+    error: liveDetectionError,
+  } = useLiveVehicleDetection({
+    videoRef,
+    enabled: liveDetectionEnabled,
+    intervalMilliseconds: 750,
+  });
 
   const totalSegments = 4;
   const segmentDurationMs = APP_CONFIG.segmentDurationMs;
@@ -430,26 +446,58 @@ export default function RecordingPage() {
         {cameraError && <p>{cameraError}</p>}
 
         <div style={{ marginTop: "16px" }}>
-          <video
-            ref={videoRef}
-            autoPlay
-            muted
-            playsInline
+          <div
             style={{
+              position: "relative",
               width: "100%",
               maxWidth: "640px",
               height: "360px",
-              display: "block",
-              borderRadius: "12px",
-              border: "1px solid #ccc",
-              background: "#111",
-              objectFit: "contain",
             }}
-          />
+          >
+            <video
+              ref={videoRef}
+              autoPlay
+              muted
+              playsInline
+              style={{
+                width: "100%",
+                height: "100%",
+                display: "block",
+                borderRadius: "12px",
+                border: "1px solid #ccc",
+                background: "#111",
+                objectFit: "contain",
+              }}
+            />
+
+            {liveDetectionEnabled && (
+              <LiveDetectionOverlay
+                videoRef={videoRef}
+                detectionResult={liveDetectionResult}
+              />
+            )}
+          </div>
         </div>
 
         {isCameraReady && (
           <p>Camera connected successfully.</p>
+        )}
+
+        {liveDetectionEnabled && (
+          <div style={{ marginTop: "12px" }}>
+            <p>
+              Live detection status: {liveDetectionStatus}
+            </p>
+
+            <p>
+              Vehicles in latest frame:{" "}
+              {liveDetectionResult?.vehicle_count ?? 0}
+            </p>
+
+            {liveDetectionError && (
+              <p>{liveDetectionError}</p>
+            )}
+          </div>
         )}
       </div>
 

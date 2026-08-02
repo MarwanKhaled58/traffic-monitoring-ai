@@ -12,6 +12,7 @@ from app.api.routes import (
     frames,
     health,
     jobs,
+    live_detection,
     results,
     sessions,
     video_segments,
@@ -25,6 +26,11 @@ api_router.include_router(
     health.router,
     prefix="/health",
     tags=["Health"],
+)
+api_router.include_router(
+    live_detection.router,
+    prefix="/live-detection",
+    tags=["Live Detection"],
 )
 api_router.include_router(
     sessions.router,
